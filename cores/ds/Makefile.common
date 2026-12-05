@@ -71,7 +71,8 @@ SOURCES_CXX := $(MELON_DIR)/NDS.cpp \
                     $(CORE_DIR)/libretro.cpp \
                     $(CORE_DIR)/platform.cpp \
                     $(CORE_DIR)/screenlayout.cpp \
-                    $(CORE_DIR)/utils.cpp
+                    $(CORE_DIR)/utils.cpp \
+                    $(CORE_DIR)/quiet_stdio.cpp
 
 # Teakra
 SOURCES_CXX += $(MELON_DIR)/teakra/src/ahbm.cpp \

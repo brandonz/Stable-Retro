@@ -35,8 +35,15 @@ class RetroEnv(gym.Env, EzPickle):
         obs_type=retro.Observations.IMAGE,
         render_mode="human",
         controller_devices=None,
+        core_options=None,
     ):
-        """Initialize a Retro environment for a specific game/state configuration."""
+        """Initialize a Retro environment for a specific game/state configuration.
+
+        ``core_options`` maps libretro core option keys to values (for example
+        ``{"melonds_screen_layout": "Top/Bottom"}``). They are applied on top of the
+        built-in defaults and of a ``"core_options"`` object in the game's metadata.json,
+        before the emulator is created.
+        """
         if (
             isinstance(players, bool)
             or not isinstance(players, int)
@@ -63,6 +70,7 @@ class RetroEnv(gym.Env, EzPickle):
             obs_type,
             render_mode,
             controller_devices,
+            core_options=core_options,
         )
         if not hasattr(self, "spec"):
             self.spec = None
@@ -82,14 +90,20 @@ class RetroEnv(gym.Env, EzPickle):
         metadata = {}
         rom_path = retro.data.get_original_romfile_path(game, inttype)
         metadata_path = retro.data.get_file_path(game, "metadata.json", inttype)
+        if metadata_path:
+            try:
+                with open(metadata_path) as f:
+                    metadata = json.load(f)
+            except (OSError, json.JSONDecodeError):
+                metadata = {}
 
         if state == retro.State.NONE:
             self.statename = None
         elif state == retro.State.DEFAULT:
             self.statename = None
             try:
-                with open(metadata_path) as f:
-                    metadata = json.load(f)
+                if not metadata_path:
+                    raise OSError("no metadata.json")
                 if "default_player_state" in metadata and self.players <= len(
                     metadata["default_player_state"],
                 ):
@@ -125,6 +139,16 @@ class RetroEnv(gym.Env, EzPickle):
             scenario_path = retro.data.get_file_path(game, scenario + ".json", inttype)
 
         self.system = retro.get_romfile_system(rom_path)
+
+        # Core options are process-wide and read by the core when the game loads, so
+        # start from the defaults each time: options from a previous env must not leak.
+        self.core_options = {
+            str(k): str(v)
+            for k, v in {**metadata.get("core_options", {}), **(core_options or {})}.items()
+        }
+        retro.RetroEmulator.reset_core_options()
+        for key, value in self.core_options.items():
+            retro.RetroEmulator.set_core_option(key, value)
 
         # We can't have more than one emulator per process. Before creating an
         # emulator, ensure that unused ones are garbage-collected
@@ -279,6 +303,7 @@ class RetroEnv(gym.Env, EzPickle):
             self.em.set_state(self.initial_state)
         for p in range(self.players):
             self.em.set_button_mask(np.zeros([self.num_buttons], np.uint8), p)
+            self.em.set_pointer(0, 0, False, p)
         self.em.step()
         if self.movie_path is not None:
             rel_statename = os.path.splitext(os.path.basename(self.statename))[0]

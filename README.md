@@ -10,6 +10,27 @@ A fork of [gym-retro](https://github.com/openai/retro) ('lets you turn classic v
 - [Supported emulators](docs/supported_emulators.md)
 - [Supported games/envs](docs/supported_games.md)
 
+## This branch: `ds-touch` (Nintendo DS touchscreen)
+
+Based on v1.0.2. Adds touchscreen input and per-game core options, mainly for the melonDS
+(Nintendo DS) core:
+
+- `RetroEmulator.set_pointer(x, y, pressed=True, player=0)` / `get_pointer(player=0)`: an
+  absolute pointer in libretro coordinates (-32768..32767 across the whole frame), answered
+  for `RETRO_DEVICE_POINTER`. Release with `pressed=False`. `RetroEnv.reset()` releases it.
+- Core options: `RetroEmulator.set_core_option(key, value)`, `core_options()`,
+  `reset_core_options()`, and `make(..., core_options={...})` or a `"core_options"` object
+  in a game's `metadata.json` (applied before the emulator is created).
+- melonDS defaults: touch mode `Touch` (was `joystick`, which the core ignores because
+  values are case-sensitive), English firmware, toggle-style screen swap, and the
+  single-threaded renderer. Use `{"melonds_screen_layout": "Top/Bottom"}` to see both
+  screens (384x256 frames, touchscreen in the lower half).
+- melonDS core fixes: loading a state restarts a console the game had powered off (it
+  stayed frozen), the first frames after a load no longer show 3D rendered before the
+  load, and the core's debug `printf` output is dropped unless `MELONDS_LOG=1`.
+
+Touch input is not recorded in `.bk2` movies.
+
 ## Emulated Systems
 
 | System| Linux | Windows | Apple |

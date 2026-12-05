@@ -608,6 +608,12 @@ void DoSavestate(Savestate* file)
         // better safe than sorry, I guess
         // might cause a blank frame but atleast it won't shit itself
         RenderNumPolygons = 0;
+
+        // stable-retro: the renderer's buffers are not in the state, so the first frames
+        // after a load showed whatever was rendered before the load. Clear them so those
+        // frames depend only on the state (the 3D layer is blank until the game draws).
+        if (CurrentRenderer)
+            CurrentRenderer->Reset();
     }
 
     file->VarArray(CurVertex, sizeof(s16)*3);

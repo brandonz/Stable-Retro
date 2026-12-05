@@ -826,6 +826,11 @@ bool DoSavestate(Savestate* file)
     if (!file->Saving)
     {
         GPU::SetPowerCnt(PowerControl9);
+
+        // stable-retro: a loaded state is a running console. Without this, a console the
+        // game powered off (Stop(), e.g. libnds on L+R+START+SELECT) stays frozen even
+        // after loading a state saved while it was running.
+        Running = true;
     }
 
 #ifdef JIT_ENABLED

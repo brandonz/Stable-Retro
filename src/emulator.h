@@ -24,6 +24,9 @@
 #ifndef RETRO_DEVICE_ID_JOYPAD_MASK
 #define RETRO_DEVICE_ID_JOYPAD_MASK 256
 #endif
+#ifndef RETRO_DEVICE_ID_POINTER_COUNT
+#define RETRO_DEVICE_ID_POINTER_COUNT 3
+#endif
 
 // Backfill serialization quirk definitions if building against an older libretro.h
 #ifndef RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS
@@ -37,6 +40,14 @@ namespace Retro {
 
 const int N_BUTTONS = 16;
 const int MAX_PLAYERS = 4;
+
+// One absolute pointer (touchscreen / light gun) per port, in libretro coordinates:
+// -0x7fff..0x7fff across the whole video frame, (0, 0) at its centre.
+struct PointerState {
+	int16_t x = 0;
+	int16_t y = 0;
+	bool pressed = false;
+};
 
 class GameData;
 class Emulator {
@@ -78,6 +89,20 @@ public:
 		validateKey(port, key);
 		return m_buttonMask[port][key];
 	}
+	void setPointer(int port, int16_t x, int16_t y, bool pressed) {
+		validateKey(port, 0);
+		m_pointer[port] = { x, y, pressed };
+	}
+	PointerState getPointer(int port) {
+		validateKey(port, 0);
+		return m_pointer[port];
+	}
+
+	// Core options answered through RETRO_ENVIRONMENT_GET_VARIABLE. Cores read them when a
+	// game loads, so a change applies to the next emulator created in this process.
+	static void setCoreOption(const std::string& key, const std::string& value);
+	static std::map<std::string, std::string> coreOptions();
+	static void resetCoreOptions();
 	void setControllerPortDevice(unsigned port, unsigned device);
 	const std::vector<std::map<unsigned, std::string>>& controllerDevices() const { return m_controllerInfo; }
 	static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id);
@@ -112,6 +137,7 @@ private:
 	}
 	std::vector<std::map<unsigned, std::string>> m_controllerInfo;
 	bool m_buttonMask[MAX_PLAYERS][N_BUTTONS]{};
+	PointerState m_pointer[MAX_PLAYERS]{};
 
 	// Video frame info
 	const void* m_imgData = nullptr;

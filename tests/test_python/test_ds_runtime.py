@@ -13,7 +13,15 @@ import stable_retro as retro
 def ds_emulator(tmp_path):
     if "NintendoDs" not in retro.data.EMU_CORES:
         pytest.skip("Nintendo DS core is not installed")
+    emulator = retro.RetroEmulator(str(write_display_rom(tmp_path / "display.nds")))
+    for _ in range(120):
+        emulator.step()
+    yield emulator
+    del emulator
 
+
+def write_display_rom(path):
+    """Write a homebrew DS ROM that fills the bottom screen with two colours; return path."""
     # Original ARM9 program: power on the main display on the bottom panel,
     # map VRAM A to LCD memory, select framebuffer display mode, and fill
     # the upper/lower halves with distinct colors. ARM7 simply loops.
@@ -55,13 +63,8 @@ def ds_emulator(tmp_path):
     struct.pack_into("<2I", rom, 0x80, len(rom), 0x200)
     rom[0x200 : 0x200 + len(code)] = code
     struct.pack_into("<I", rom, 0x400, 0xEAFFFFFE)
-    path = tmp_path / "display.nds"
     path.write_bytes(rom)
-    emulator = retro.RetroEmulator(str(path))
-    for _ in range(120):
-        emulator.step()
-    yield emulator
-    del emulator
+    return path
 
 
 def test_ds_display_and_state_replay(ds_emulator):

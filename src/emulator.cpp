@@ -25,7 +25,9 @@ namespace Retro {
 
 static Emulator* s_loadedEmulator = nullptr;
 
-static map<string, const char*> s_envVariables = {
+// Default core options. Python can override them per process (RetroEmulator.set_core_option)
+// before a game is loaded; s_envVariables holds the values cores actually see.
+static const map<string, string> s_defaultEnvVariables = {
 	{ "genesis_plus_gx_bram", "per game" },
 	{ "genesis_plus_gx_render", "single field" },
 	{ "genesis_plus_gx_blargg_ntsc_filter", "disabled" },
@@ -56,12 +58,35 @@ static map<string, const char*> s_envVariables = {
 	// melonDS (Nintendo DS) settings for training
 	{ "melonds_boot_directly", "enabled" },
 	{ "melonds_console_mode", "DS" },
-	{ "melonds_threaded_renderer", "enabled" },
+	// The threaded soft renderer can deadlock when a state is loaded into a console that
+	// stopped mid-frame, and makes frames depend on thread timing. The core's own default
+	// is disabled too.
+	{ "melonds_threaded_renderer", "disabled" },
 	{ "melonds_opengl_renderer", "disabled" },
 	{ "melonds_jit_enable", "enabled" },
-	{ "melonds_touch_mode", "joystick" },
+	// Values are case-sensitive. "Touch" reads RETRO_DEVICE_POINTER as absolute coordinates
+	// (see Emulator::setPointer) and draws no cursor into the frame.
+	{ "melonds_touch_mode", "Touch" },
 	{ "melonds_screen_layout", "Bottom Only" },
+	// Without these the core falls back to its own globals: Japanese firmware language and
+	// a swap-screen button that only swaps while held.
+	{ "melonds_language", "English" },
+	{ "melonds_swapscreen_mode", "Toggle" },
 };
+
+static map<string, string> s_envVariables = s_defaultEnvVariables;
+
+void Emulator::setCoreOption(const string& key, const string& value) {
+	s_envVariables[key] = value;
+}
+
+map<string, string> Emulator::coreOptions() {
+	return s_envVariables;
+}
+
+void Emulator::resetCoreOptions() {
+	s_envVariables = s_defaultEnvVariables;
+}
 
 static void (*retro_init)(void);
 static void (*retro_deinit)(void);
@@ -217,6 +242,9 @@ void Emulator::reset() {
 	assert(s_loadedEmulator == this);
 
 	memset(m_buttonMask, 0, sizeof(m_buttonMask));
+	for (auto& pointer : m_pointer) {
+		pointer = PointerState{};
+	}
 
 	retro_system_info systemInfo;
 	retro_get_system_info(&systemInfo);
@@ -506,8 +534,10 @@ bool Emulator::cbEnvironment(unsigned cmd, void* data) {
 		return true;
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable* var = reinterpret_cast<struct retro_variable*>(data);
-		if (s_envVariables.count(string(var->key))) {
-			var->value = s_envVariables[string(var->key)];
+		auto it = s_envVariables.find(string(var->key));
+		if (it != s_envVariables.end()) {
+			// Map nodes are stable, so this pointer stays valid until the option is changed.
+			var->value = it->second.c_str();
 			return true;
 		}
 		return false;
@@ -645,7 +675,24 @@ void Emulator::setControllerPortDevice(unsigned port, unsigned device) {
 }
 
 int16_t Emulator::inputState(unsigned port, unsigned device, unsigned index, unsigned id) {
-	if (!s_loadedEmulator || port >= MAX_PLAYERS || device != RETRO_DEVICE_JOYPAD || index != 0) {
+	if (!s_loadedEmulator || port >= MAX_PLAYERS || index != 0) {
+		return 0;
+	}
+	if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_POINTER) {
+		const PointerState& pointer = s_loadedEmulator->m_pointer[port];
+		switch (id) {
+		case RETRO_DEVICE_ID_POINTER_X:
+			return pointer.x;
+		case RETRO_DEVICE_ID_POINTER_Y:
+			return pointer.y;
+		case RETRO_DEVICE_ID_POINTER_PRESSED:
+		case RETRO_DEVICE_ID_POINTER_COUNT:
+			return pointer.pressed ? 1 : 0;
+		default:
+			return 0;
+		}
+	}
+	if (device != RETRO_DEVICE_JOYPAD) {
 		return 0;
 	}
 	if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {

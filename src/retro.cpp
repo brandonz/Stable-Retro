@@ -138,6 +138,24 @@ struct PyRetroEmulator {
 		}
 	}
 
+	void setPointer(int x, int y, bool pressed, unsigned player) {
+		if (player >= MAX_PLAYERS) {
+			throw std::runtime_error("player >= MAX_PLAYERS");
+		}
+		if (x < -0x8000 || x > 0x7fff || y < -0x8000 || y > 0x7fff) {
+			throw std::out_of_range("pointer coordinates must be in -32768..32767");
+		}
+		m_re.setPointer(player, static_cast<int16_t>(x), static_cast<int16_t>(y), pressed);
+	}
+
+	py::tuple getPointer(unsigned player) {
+		if (player >= MAX_PLAYERS) {
+			throw std::runtime_error("player >= MAX_PLAYERS");
+		}
+		PointerState pointer = m_re.getPointer(player);
+		return py::make_tuple(pointer.x, pointer.y, pointer.pressed);
+	}
+
 	void addCheat(const string& code) {
 		m_re.setCheat(m_cheats, true, code.c_str());
 		++m_cheats;
@@ -506,6 +524,14 @@ PYBIND11_MODULE(_retro, m) {
 		}, py::arg("port"), py::arg("device"))
 		.def("step", &PyRetroEmulator::step)
 		.def("set_button_mask", &PyRetroEmulator::setButtonMask, py::arg("mask"), py::arg("player") = 0)
+		.def("set_pointer", &PyRetroEmulator::setPointer, py::arg("x"), py::arg("y"), py::arg("pressed") = true, py::arg("player") = 0,
+			"Set the absolute pointer (touchscreen) for the next frames, in libretro coordinates:\n"
+			"-32768..32767 across the whole video frame. Release with pressed=False.")
+		.def("get_pointer", &PyRetroEmulator::getPointer, py::arg("player") = 0)
+		.def_static("set_core_option", &Emulator::setCoreOption, py::arg("key"), py::arg("value"),
+			"Set a core option (RETRO_ENVIRONMENT_GET_VARIABLE). Applies to emulators created afterwards.")
+		.def_static("core_options", &Emulator::coreOptions)
+		.def_static("reset_core_options", &Emulator::resetCoreOptions)
 		.def("get_state", &PyRetroEmulator::getState)
 		.def("set_state", &PyRetroEmulator::setState)
 		.def("get_screen", &PyRetroEmulator::getScreen)
