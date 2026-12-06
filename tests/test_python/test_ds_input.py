@@ -134,8 +134,17 @@ def test_env_takes_core_options_from_metadata_and_keyword(ds_game):
     assert env.reset()[0].shape == (192, 256, 3)
     env.close()
 
-    # Options set by hand before make() do not leak into the env.
-    Emulator.set_core_option("melonds_screen_layout", "Bottom Only")
+    # The keyword adds to metadata.json; the 10-row gap sits between the two screens.
+    env = make(ds_game, core_options={"melonds_screen_gap": "10"})
+    assert env.reset()[0].shape == (394, 256, 3)
+    env.close()
+
+    # Options of an earlier env, or set by hand before make(), do not leak into the next
+    # one. metadata.json does not set the gap, so only RetroEnv's reset removes it.
+    env = make(ds_game)
+    assert env.reset()[0].shape == (384, 256, 3)
+    env.close()
+    Emulator.set_core_option("melonds_screen_gap", "20")
     env = make(ds_game)
     assert env.reset()[0].shape == (384, 256, 3)
     env.close()
