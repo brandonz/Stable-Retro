@@ -21,7 +21,9 @@ Based on v1.0.2. Adds touchscreen input and per-game core options, mainly for th
 - Core options for an env: `make(..., core_options={...})` or a `"core_options"` object in
   the game's `metadata.json`; the keyword wins. `RetroEnv` resets the process-wide options
   to the defaults and applies these before it creates the emulator, so options never leak
-  from one env to the next, and values set earlier with `set_core_option` are dropped.
+  from one env to the next, and values set earlier with `set_core_option` are dropped. An
+  option that was set once and is now unset gets the core's declared default, so a core
+  that stays loaded between emulators does not keep the old value.
   `RetroEmulator.set_core_option(key, value)`, `core_options()` and `reset_core_options()`
   are for an emulator created directly with `RetroEmulator(rom)`; the core reads options
   when the game loads.

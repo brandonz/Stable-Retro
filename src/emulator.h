@@ -150,6 +150,8 @@ private:
 
 	retro_system_av_info m_avInfo = {};
 	std::vector<retro_memory_descriptor> m_map;
+	// Default value of each option the core declared (RETRO_ENVIRONMENT_SET_VARIABLES).
+	std::map<std::string, std::string> m_declaredOptions;
 	int m_rotation = 0;
 
 	char* m_corePath = nullptr;

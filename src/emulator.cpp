@@ -4,6 +4,7 @@
 #endif
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 #include <vector>
@@ -76,9 +77,14 @@ static const map<string, string> s_defaultEnvVariables = {
 };
 
 static map<string, string> s_envVariables = s_defaultEnvVariables;
+// Every option ever set with setCoreOption. When a later emulator leaves one unset, the core
+// gets its declared default: a core that stays loaded (dlclose does not always unload it)
+// would otherwise keep the value from before. Options never set behave as upstream.
+static set<string> s_setOptions;
 
 void Emulator::setCoreOption(const string& key, const string& value) {
 	s_envVariables[key] = value;
+	s_setOptions.insert(key);
 }
 
 map<string, string> Emulator::coreOptions() {
@@ -541,7 +547,33 @@ bool Emulator::cbEnvironment(unsigned cmd, void* data) {
 			var->value = it->second.c_str();
 			return true;
 		}
+		if (s_setOptions.count(var->key)) {
+			const auto& declared = s_loadedEmulator->m_declaredOptions;
+			auto def = declared.find(string(var->key));
+			if (def != declared.end()) {
+				var->value = def->second.c_str();
+				return true;
+			}
+		}
 		return false;
+	}
+	case RETRO_ENVIRONMENT_SET_VARIABLES: {
+		// Each value is "Description; default|other|...": the default comes first.
+		auto& declared = s_loadedEmulator->m_declaredOptions;
+		declared.clear();
+		for (const auto* var = static_cast<const retro_variable*>(data); var && var->key; ++var) {
+			if (!var->value) {
+				continue;
+			}
+			string spec(var->value);
+			size_t start = spec.find("; ");
+			if (start == string::npos) {
+				continue;
+			}
+			start += 2;
+			declared[var->key] = spec.substr(start, spec.find('|', start) - start);
+		}
+		return true;
 	}
 	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
 		if (!s_loadedEmulator->m_corePath) {

@@ -5,6 +5,7 @@ checked end to end in the game-agent project with a homebrew probe ROM. These te
 the Python API and that options reach the core.
 """
 
+import ctypes
 import gc
 import hashlib
 import json
@@ -168,3 +169,16 @@ def test_env_reset_lifts_the_pen(ds_game):
     env.reset()
     assert env.unwrapped.em.get_pointer() == (0, 0, False)
     env.close()
+
+
+def test_options_do_not_leak_when_the_core_stays_loaded(ds_game):
+    """A core that stays loaded keeps its option values (here ctypes holds it, as in
+    test_core_runtime). An option an earlier env set goes back to the core's default."""
+    keep_loaded = ctypes.CDLL(retro.get_core_path("NintendoDs"))  # never unloaded
+    env = make(ds_game, core_options={"melonds_screen_gap": "10"})
+    assert env.reset()[0].shape == (394, 256, 3)
+    env.close()
+    env = make(ds_game)
+    assert env.reset()[0].shape == (384, 256, 3)
+    env.close()
+    del keep_loaded
