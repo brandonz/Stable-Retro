@@ -152,6 +152,9 @@ private:
 	std::vector<retro_memory_descriptor> m_map;
 	// Default value of each option the core declared (RETRO_ENVIRONMENT_SET_VARIABLES).
 	std::map<std::string, std::string> m_declaredOptions;
+	// The core library was already loaded (held elsewhere) when this emulator loaded it, so
+	// the core's globals still hold the previous emulator's option values.
+	bool m_coreWasResident = false;
 	int m_rotation = 0;
 
 	char* m_corePath = nullptr;

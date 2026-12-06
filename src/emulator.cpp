@@ -77,9 +77,11 @@ static const map<string, string> s_defaultEnvVariables = {
 };
 
 static map<string, string> s_envVariables = s_defaultEnvVariables;
-// Every option ever set with setCoreOption. When a later emulator leaves one unset, the core
-// gets its declared default: a core that stays loaded (dlclose does not always unload it)
-// would otherwise keep the value from before. Options never set behave as upstream.
+// Every option ever set with setCoreOption. A core keeps an option's old value when the
+// frontend says it is unset. Normally dlclose unloads the core and the next emulator starts
+// from its built-in values, but if something else holds the library (e.g. ctypes.CDLL), its
+// globals survive. Then an option an earlier emulator set and this one does not gets the
+// core's declared default instead of the stale value.
 static set<string> s_setOptions;
 
 void Emulator::setCoreOption(const string& key, const string& value) {
@@ -367,8 +369,14 @@ bool Emulator::loadCore(const string& corePath) {
 	}
 
 #ifdef _WIN32
+	m_coreWasResident = GetModuleHandle(corePath.c_str()) != nullptr;
 	m_coreHandle = LoadLibrary(corePath.c_str());
 #else
+	void* resident = dlopen(corePath.c_str(), RTLD_LAZY | RTLD_NOLOAD);
+	m_coreWasResident = resident != nullptr;
+	if (resident) {
+		dlclose(resident);  // RTLD_NOLOAD still took a reference
+	}
 	m_coreHandle = dlopen(corePath.c_str(), RTLD_LAZY);
 #endif
 	if (!m_coreHandle) {
@@ -547,7 +555,7 @@ bool Emulator::cbEnvironment(unsigned cmd, void* data) {
 			var->value = it->second.c_str();
 			return true;
 		}
-		if (s_setOptions.count(var->key)) {
+		if (s_loadedEmulator->m_coreWasResident && s_setOptions.count(var->key)) {
 			const auto& declared = s_loadedEmulator->m_declaredOptions;
 			auto def = declared.find(string(var->key));
 			if (def != declared.end()) {

@@ -10,6 +10,9 @@ import gc
 import hashlib
 import json
 import pickle
+import subprocess
+import sys
+import textwrap
 
 import numpy as np
 import pytest
@@ -61,6 +64,7 @@ def make(game, **kwargs):
         game,
         state=retro.State.NONE,
         inttype=retro.data.Integrations.CUSTOM_ONLY,
+        render_mode=None,  # headless: no display needed
         **kwargs,
     )
 
@@ -182,3 +186,45 @@ def test_options_do_not_leak_when_the_core_stays_loaded(ds_game):
     assert env.reset()[0].shape == (384, 256, 3)
     env.close()
     del keep_loaded
+
+
+def test_unloaded_core_starts_from_its_built_in_values(ds_game, tmp_path):
+    """Normally the core is unloaded between emulators, so an option an earlier env set and
+    the next one does not gets the core's built-in value, as in a fresh process. melonDS's
+    built-in small screen for the hybrid layout is Top; its declared default is Bottom. Runs
+    in a new process, where nothing else holds the core."""
+    script = textwrap.dedent(
+        """
+        import gc, hashlib, sys
+        import numpy as np
+        import stable_retro as retro
+
+        retro.data.Integrations.add_custom_path(sys.argv[1])
+
+        def frame(**options):
+            gc.collect()
+            env = retro.make(
+                sys.argv[2],
+                state=retro.State.NONE,
+                inttype=retro.data.Integrations.CUSTOM_ONLY,
+                render_mode=None,
+                core_options={"melonds_screen_layout": "Hybrid Top", **options},
+            )
+            env.reset()
+            for _ in range(60):
+                obs = env.step(np.zeros(env.action_space.shape, np.uint8))[0]
+            env.close()
+            return hashlib.sha256(obs.tobytes()).hexdigest()
+
+        built_in = frame(melonds_hybrid_small_screen="Top")
+        declared = frame(melonds_hybrid_small_screen="Bottom")
+        print(declared != built_in, frame() == built_in)
+        """,
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path), ds_game],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.split() == ["True", "True"], result.stderr
