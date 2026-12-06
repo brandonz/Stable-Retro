@@ -6,6 +6,9 @@ the Python API and that options reach the core.
 """
 
 import gc
+import hashlib
+import json
+import pickle
 
 import numpy as np
 import pytest
@@ -29,6 +32,36 @@ def ds_rom(tmp_path):
     if "NintendoDs" not in retro.data.EMU_CORES:
         pytest.skip("Nintendo DS core is not installed")
     return str(write_display_rom(tmp_path / "display.nds"))
+
+
+@pytest.fixture
+def ds_game(tmp_path):
+    """A custom integration around the display ROM whose metadata.json asks for Top/Bottom."""
+    if "NintendoDs" not in retro.data.EMU_CORES:
+        pytest.skip("Nintendo DS core is not installed")
+    game = tmp_path / "DsDisplay-NintendoDs-v0"
+    game.mkdir()
+    rom = write_display_rom(game / "rom.nds")
+    (game / "rom.sha").write_text(hashlib.sha1(rom.read_bytes()).hexdigest())
+    (game / "data.json").write_text(json.dumps({"info": {}}))
+    (game / "scenario.json").write_text(
+        json.dumps({"done": {"variables": {}}, "reward": {"variables": {}}}),
+    )
+    metadata = {"core_options": {"melonds_screen_layout": "Top/Bottom"}}
+    (game / "metadata.json").write_text(json.dumps(metadata))
+    retro.data.Integrations.add_custom_path(str(tmp_path))
+    yield game.name
+    retro.data.Integrations.clear_custom_paths()
+
+
+def make(game, **kwargs):
+    gc.collect()  # one emulator per process
+    return retro.make(
+        game,
+        state=retro.State.NONE,
+        inttype=retro.data.Integrations.CUSTOM_ONLY,
+        **kwargs,
+    )
 
 
 def boot(rom, frames=120):
@@ -78,3 +111,51 @@ def test_set_pointer_validates_and_round_trips(ds_rom):
     with pytest.raises(RuntimeError):
         emulator.set_pointer(0, 0, player=Emulator.max_players)
     del emulator
+
+
+def test_frames_are_rgb(ds_rom):
+    """The display ROM fills the top half with DS colour 0x001f (red) and the bottom half
+    with 0x03e0 (green). XRGB8888 frames used to come out as BGR on CPUs without SSSE3."""
+    emulator = boot(ds_rom)
+    image = emulator.get_screen().astype(int)
+    red, green = image[0, 0], image[-1, 0]
+    assert red[0] > 240 and red[1] == red[2] == 0
+    assert green[1] > 240 and green[0] == green[2] == 0
+    del emulator
+
+
+def test_env_takes_core_options_from_metadata_and_keyword(ds_game):
+    env = make(ds_game)
+    assert env.core_options == {"melonds_screen_layout": "Top/Bottom"}
+    assert env.reset()[0].shape == (384, 256, 3)
+    env.close()
+
+    env = make(ds_game, core_options={"melonds_screen_layout": "Bottom Only"})  # keyword wins
+    assert env.reset()[0].shape == (192, 256, 3)
+    env.close()
+
+    # Options set by hand before make() do not leak into the env.
+    Emulator.set_core_option("melonds_screen_layout", "Bottom Only")
+    env = make(ds_game)
+    assert env.reset()[0].shape == (384, 256, 3)
+    env.close()
+
+
+def test_env_pickles_with_its_core_options(ds_game):
+    env = make(ds_game, core_options={"melonds_screen_layout": "Bottom Only"})
+    blob = pickle.dumps(env)
+    env.close()
+    env = pickle.loads(blob)
+    assert env.reset()[0].shape == (192, 256, 3)
+    env.close()
+
+
+def test_env_reset_lifts_the_pen(ds_game):
+    env = make(ds_game)
+    env.reset()
+    env.unwrapped.em.set_pointer(100, -200)
+    env.step(env.action_space.sample() * 0)
+    assert env.unwrapped.em.get_pointer() == (100, -200, True)
+    env.reset()
+    assert env.unwrapped.em.get_pointer() == (0, 0, False)
+    env.close()

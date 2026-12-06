@@ -18,16 +18,22 @@ Based on v1.0.2. Adds touchscreen input and per-game core options, mainly for th
 - `RetroEmulator.set_pointer(x, y, pressed=True, player=0)` / `get_pointer(player=0)`: an
   absolute pointer in libretro coordinates (-32768..32767 across the whole frame), answered
   for `RETRO_DEVICE_POINTER`. Release with `pressed=False`. `RetroEnv.reset()` releases it.
-- Core options: `RetroEmulator.set_core_option(key, value)`, `core_options()`,
-  `reset_core_options()`, and `make(..., core_options={...})` or a `"core_options"` object
-  in a game's `metadata.json` (applied before the emulator is created).
+- Core options for an env: `make(..., core_options={...})` or a `"core_options"` object in
+  the game's `metadata.json`; the keyword wins. `RetroEnv` resets the process-wide options
+  to the defaults and applies these before it creates the emulator, so options never leak
+  from one env to the next, and values set earlier with `set_core_option` are dropped.
+  `RetroEmulator.set_core_option(key, value)`, `core_options()` and `reset_core_options()`
+  are for an emulator created directly with `RetroEmulator(rom)`; the core reads options
+  when the game loads.
 - melonDS defaults: touch mode `Touch` (was `joystick`, which the core ignores because
-  values are case-sensitive), English firmware, toggle-style screen swap, and the
-  single-threaded renderer. Use `{"melonds_screen_layout": "Top/Bottom"}` to see both
+  values are case-sensitive), English firmware, a screen swap (R2) that lasts only while
+  held, and the single-threaded renderer. Use `{"melonds_screen_layout": "Top/Bottom"}` to see both
   screens (384x256 frames, touchscreen in the lower half).
 - melonDS core fixes: loading a state restarts a console the game had powered off (it
   stayed frozen), the first frames after a load no longer show 3D rendered before the
   load, and the core's debug `printf` output is dropped unless `MELONDS_LOG=1`.
+- Frontend fix: 32-bit (XRGB8888) frames had red and blue swapped on CPUs without SSSE3,
+  such as Apple silicon. This affects every core that outputs 32-bit colour there.
 
 Touch input is not recorded in `.bk2` movies.
 

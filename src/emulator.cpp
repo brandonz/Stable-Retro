@@ -68,10 +68,11 @@ static const map<string, string> s_defaultEnvVariables = {
 	// (see Emulator::setPointer) and draws no cursor into the frame.
 	{ "melonds_touch_mode", "Touch" },
 	{ "melonds_screen_layout", "Bottom Only" },
-	// Without these the core falls back to its own globals: Japanese firmware language and
-	// a swap-screen button that only swaps while held.
+	// Without a value the core falls back to Japanese firmware.
 	{ "melonds_language", "English" },
-	{ "melonds_swapscreen_mode", "Toggle" },
+	// R2 swaps the screens only while held. With "Toggle" one press moves the touchscreen
+	// for good: the swap is not part of a state and survives reset() and state loads.
+	{ "melonds_swapscreen_mode", "Hold" },
 };
 
 static map<string, string> s_envVariables = s_defaultEnvVariables;
